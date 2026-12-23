@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rumah Qur'an Baitul Itqan - Kelola Pendaftaran Santri Baru</title>
+
+  <script>
+    const PIN_RAHASIA = "laatahzan"; // 🔑 PIN Akses Pengurus
+
+    function cekAksesPengurus() {
+      const isAuth = localStorage.getItem('rqbi_authenticated');
+      if (isAuth !== 'true') {
+        const inputPin = prompt("🔒 Halaman Terbatas!\nMasukkan PIN Pengurus / Ustadzah Rumah Qur'an Baitul Itqan:");
+        if (inputPin === PIN_RAHASIA) {
+          localStorage.setItem('rqbi_authenticated', 'true');
+          alert("✅ PIN Benar! Akses diberikan.");
+        } else {
+          alert("❌ PIN Salah atau dibatalkan! Anda akan dialihkan ke Halaman Profil Lembaga.");
+          window.location.href = "tamu.html";
+        }
+      }
+    }
+
+    function logoutPengurus() {
+      if (confirm("Apakah Anda yakin ingin mengunci kembali aplikasi ini?")) {
+        localStorage.removeItem('rqbi_authenticated');
+        window.location.href = "tamu.html";
+      }
+    }
+
+    // ⚠️ WAJIB DIPANGGIL AGAR PERINTAH PIN LANGSUNG DIJALANKAN
+    cekAksesPengurus();
+  </script>
+
+  <link rel="icon" type="image/png" href="https://res.cloudinary.com/dk8fg3wgm/image/upload/v1786163785/fav_ugojic.png" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="bg-slate-50 font-sans text-slate-800 pb-16">
+
+  <!-- Top Navbar -->
+  <div class="bg-emerald-600 text-white p-3 sticky top-0 shadow-md z-10 flex justify-between items-center px-4 md:px-8">
+    <div class="flex items-center gap-2.5">
+      <img src="https://res.cloudinary.com/dk8fg3wgm/image/upload/v1786163785/fav_ugojic.png" alt="Logo RQ Baitul Itqan" class="w-8 h-8 rounded-full bg-white p-0.5 shadow-sm" />
+      <div>
+        <h1 class="text-sm sm:text-base font-bold leading-tight">Rumah Qur'an Baitul Itqan</h1>
+        <p class="text-[10px] text-emerald-100 font-medium">📋 Kelola Pendaftaran Santri Baru</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <button onclick="logoutPengurus()" class="text-xs bg-emerald-700 hover:bg-emerald-800 active:scale-95 px-2.5 py-1.5 rounded-lg border border-emerald-500 font-medium transition-all">
+        🔒 Kunci
+      </button>
+      <a href="santri.html" class="text-xs bg-emerald-700 hover:bg-emerald-800 px-3 py-1.5 rounded-lg border border-emerald-500 font-medium transition-all">
+        👥 Santri
+      </a>
+      <a href="index.html" class="text-xs bg-emerald-700 hover:bg-emerald-800 px-3 py-1.5 rounded-lg border border-emerald-500 font-medium transition-all">
+        ← Utama
+      </a>
+    </div>
+  </div>
+
+  <div class="max-w-6xl mx-auto p-4 space-y-5">
+
+    <!-- KPI Summary -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div class="bg-white p-3.5 rounded-xl border border-slate-100 shadow-sm">
+        <span class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">Total Pendaftar</span>
+        <div class="flex items-baseline justify-between mt-1">
+          <span id="kpiTotalPendaftar" class="text-xl font-bold text-slate-800">0</span>
+          <span class="text-xs font-semibold text-emerald-600">Calon</span>
+        </div>
+      </div>
+      <div class="bg-white p-3.5 rounded-xl border border-slate-100 shadow-sm">
+        <span class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">Menunggu Verifikasi</span>
+        <div class="flex items-baseline justify-between mt-1">
+          <span id="kpiMenunggu" class="text-xl font-bold text-amber-600">0</span>
+          <span class="text-[10px] bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded font-bold">Baru</span>
+        </div>
+      </div>
+      <div class="bg-white p-3.5 rounded-xl border border-slate-100 shadow-sm">
+        <span class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">Diterima</span>
+        <div class="flex items-baseline justify-between mt-1">
+          <span id="kpiDiterima" class="text-xl font-bold text-emerald-700">0</span>
+          <span class="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded font-bold">Lolos</span>
+        </div>
+      </div>
+      <div class="bg-white p-3.5 rounded-xl border border-slate-100 shadow-sm">
+        <span class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">Ditolak / Cadangan</span>
+        <div class="flex items-baseline justify-between mt-1">
+          <span id="kpiLainnya" class="text-xl font-bold text-slate-700">0</span>
+          <span class="text-[10px] bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded font-bold">Status</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Form Tambah Pendaftaran Manual oleh Pengurus (Create) -->
+    <div class="bg-white rounded-xl shadow-sm p-5 border border-slate-100 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+        <h2 class="text-xs font-bold text-emerald-700 uppercase tracking-wider flex items-center gap-1.5">
+          <span>➕</span> Tambah Data Pendaftaran Manual
+        </h2>
+        <span class="text-[11px] text-slate-400">Input langsung oleh pengurus</span>
+      </div>
+
+      <form id="formTambahPendaftaran" class="space-y-4 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block font-medium text-slate-600 mb-1">Nama Santri <span class="text-rose-600">*</span></label>
+            <input type="text" id="add_nama_santri" required placeholder="Nama lengkap santri" class="w-full p-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none" />
+          </div>
+          <div>
+            <label class="block font-medium text-slate-600 mb-1">Tempat Lahir <span class="text-rose-600">*</span></label>
+            <input type="text" id="add_tempat_lahir" required placeholder="Contoh: Bekasi" class="w-full p-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none" />
+          </div>
+          <div>
+            <label class="block font-medium text-slate-600 mb-1">Tanggal Lahir <span class="text-rose-600">*</span></label>
+            <input type="date" id="add_tanggal_lahir" required class="w-full p-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none bg-white" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block font-medium text-slate-600 mb-1">Nama Ayah <span class="text-rose-600">*</span></label>
+            <input type="text" id="add_nama_ayah" required placeholder="Nama ayah" class="w-full p-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none" />
+          </div>
+          <div>
+            <label class="block font-medium text-slate-600 mb-1">Pendidikan Ayah <span class="text-rose-600">*</span></label>
+            <select id="add_pendidikan_ayah" required class="w-full p-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none bg-white">
+              <option value="">-- Pilih --</option>
+              <option value="SD/MI">SD/MI</option>
+              <option value="SMP/MTs">SMP/MTs</option>
+              <option value="SMA/SMK/MA">SMA/SMK/MA</option>
+              <option value="Diploma (D1-D3)">Diploma (D1-D3)</option>
+              <option value="Sarjana (S1/D4)">Sarjana (S1/D4)</option>
+              <option value="Magister (S2)">Magister (S2)</option>
+              <option value="Doktor (S3)">Doktor (S3)</option>
+              <option value="Tidak Sekolah">Tidak Sekolah</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-medium text-slate-600 mb-1">Pekerjaan Ayah <span class="text-rose-600">*</span></label>
+            <input type="text" id="add_pekerjaan_ayah" required placeholder="Pekerjaan ayah" class="w-full p-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block font-medium text-slate-600 mb-1">Nama Ibu <span class="text-rose-600">*</span></label>
+            <input type="text" id="add_nama_ibu" required placeholder="Nama ibu" class="w-full p-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none" />
+          </div>
+          <div>
+            <label class="block font-medium text-slate-600 mb-1">Pendidikan Ibu <span class="text-rose-600">*</span></label>
+            <select id="add_pendidikan_ibu" required class="w-full p-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none bg-white">
+              <option value="">-- Pilih --</option>
+              <option value="SD/MI">SD/MI</option>
+              <option value="SMP/MTs">SMP/MTs</option>
+              <option value="SMA/SMK/MA">SMA/SMK/MA</option>
+              <option value="Diploma (D1-D3)">Diploma (D1-D3)</option>
+              <option value="Sarjana (S1/D4)">Sarjana (S1/D4)</option>
+              <option value="Magister (S2)">Magister (S2)</option>
+              <option value="Doktor (S3)">Doktor (S3)</option>
+              <option value="Tidak Sekolah">Tidak Sekolah</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-medium text-slate-600 mb-1">Pekerjaan Ibu <span class="text-rose-600">*</span></label>
+            <input type="text" id="add_pekerjaan_ibu" required placeholder="Pekerjaan ibu" class="w-full p-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="sm:col-span-2">
+            <label class="block font-medium text-slate-600 mb-1">Alamat Rumah <span class="text-rose-600">*</span></label>
+            <input type="text" id="add_alamat_rumah" required placeholder="Alamat lengkap rumah" class="w-full p-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none" />
+          </div>
+          <div>
+            <label class="block font-medium text-slate-600 mb-1">No. HP (WhatsApp) <span class="text-rose-600">*</span></label>
+            <input type="text" id="add_no_hp_wa" required placeholder="081234567890" class="w-full p-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none" />
+          </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pt-1">
+          <div class="w-full sm:w-56">
+            <label class="block font-medium text-slate-600 mb-1">Status Pendaftaran</label>
+            <select id="add_status_pendaftaran" class="w-full p-2 border border-slate-300 rounded-lg bg-white outline-none focus:ring-2 focus:ring-emerald-500">
+              <option value="Menunggu Verifikasi">Menunggu Verifikasi</option>
+              <option value="Diterima">Diterima</option>
+              <option value="Cadangan">Cadangan</option>
+              <option value="Ditolak">Ditolak</option>
+            </select>
+          </div>
+          <button type="submit" id="btnTambahPendaftaran" class="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-medium px-5 py-2.5 rounded-lg transition-all shadow">
+            Simpan Pendaftaran
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Filter & Pencarian (Read) -->
+    <div class="bg-white rounded-xl shadow-sm p-4 border border-slate-100 space-y-3">
+      <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b border-slate-100 pb-2">
+        <span class="text-xs font-bold text-slate-700 uppercase tracking-wider">🔍 Filter &amp; Pencarian Pendaftar</span>
+        <span id="infoTotalData" class="text-xs text-slate-500 font-medium">Memuat data...</span>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        <div>
+          <label class="block text-[10px] font-semibold text-slate-500 mb-1">Filter Status</label>
+          <select id="filterStatus" onchange="prosesTampilanData()" class="w-full text-xs p-2 border border-slate-300 rounded-lg bg-white outline-none focus:ring-2 focus:ring-emerald-500">
+            <option value="">-- Semua Status --</option>
+            <option value="Menunggu Verifikasi">Menunggu Verifikasi</option>
+            <option value="Diterima">Diterima</option>
+            <option value="Cadangan">Cadangan</option>
+            <option value="Ditolak">Ditolak</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-[10px] font-semibold text-slate-500 mb-1">Urutan</label>
+          <select id="sortData" onchange="prosesTampilanData()" class="w-full text-xs p-2 border border-slate-300 rounded-lg bg-white outline-none focus:ring-2 focus:ring-emerald-500">
+            <option value="terbaru">Terbaru Didaftarkan</option>
+            <option value="nama_asc">Nama Santri (A - Z)</option>
+            <option value="nama_desc">Nama Santri (Z - A)</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-[10px] font-semibold text-slate-500 mb-1">Cari Nama / Ortu / WA / Alamat</label>
+          <input type="text" id="searchPendaftar" oninput="prosesTampilanData()" placeholder="Ketik kata kunci..." class="w-full text-xs p-2 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+      </div>
+    </div>
+
+    <!-- Counter & Page Size -->
+    <div class="flex justify-between items-center px-1">
+      <div class="flex items-center gap-2">
+        <h2 class="text-xs font-bold text-slate-700 uppercase tracking-wider">Daftar Calon Santri</h2>
+        <span id="badgeFiltered" class="text-[11px] bg-slate-200 text-slate-700 font-bold px-2 py-0.5 rounded-full">0 Data</span>
+      </div>
+      <div class="flex items-center gap-1.5 text-xs text-slate-500">
+        <span>Tampilkan</span>
+        <select id="itemsPerPage" onchange="changePageSize()" class="border border-slate-300 rounded p-1 bg-white text-xs outline-none">
+          <option value="10">10</option>
+          <option value="25">25</option>
+          <option value="50">50</option>
+        </select>
+        <span>/ halaman</span>
+      </div>
+    </div>
+
+    <!-- Mobile Card View -->
+    <div id="mobileCardContainer" class="block md:hidden space-y-2.5">
+      <div class="p-6 text-center text-slate-400 bg-white rounded-xl border border-slate-100 text-xs">
+        Sedang memuat data pendaftaran...
+      </div>
+    </div>
+
+    <!-- Desktop Table View -->
+    <div class="hidden md:block bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs border-collapse">
+          <thead class="bg-slate-100 border-b font-semibold text-slate-700">
+            <tr>
+              <th class="p-3 text-center w-12">No</th>
+              <th class="p-3">Nama &amp; TTL Santri</th>
+              <th class="p-3">Data Ayah</th>
+              <th class="p-3">Data Ibu</th>
+              <th class="p-3">Alamat &amp; No. WA</th>
+              <th class="p-3">Status</th>
+              <th class="p-3 text-center">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="tabelPendaftarBody" class="divide-y text-slate-600">
+            <tr>
+              <td colspan="7" class="p-6 text-center text-slate-400">Sedang memuat data pendaftaran...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Pagination -->
+    <div class="bg-white rounded-xl shadow-sm p-3 border border-slate-100 flex flex-col sm:flex-row justify-between items-center gap-2 text-xs">
+      <span id="pageInfo" class="text-slate-500 font-medium">Menampilkan 0 - 0 dari 0 data</span>
+      <div class="flex items-center gap-1">
+        <button id="btnPrevPage" onclick="prevPage()" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed font-medium transition-all">
+          ← Sebelumnya
+        </button>
+        <div id="paginationNumbers" class="flex gap-1"></div>
+        <button id="btnNextPage" onclick="nextPage()" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed font-medium transition-all">
+          Berikutnya →
+        </button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Modal Edit Pendaftaran (Update) -->
+  <div id="modalEdit" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm hidden items-center justify-center p-4 z-50 overflow-y-auto">
+    <div class="bg-white rounded-2xl shadow-xl p-5 max-w-lg w-full space-y-4 my-6 border border-slate-100 max-h-[90vh] overflow-y-auto">
+      <div class="flex justify-between items-center border-b pb-2">
+        <h3 class="text-sm font-bold text-slate-800">✏️ Edit Data Pendaftaran Santri</h3>
+        <button onclick="tutupModalEdit()" class="text-slate-400 hover:text-slate-600 font-bold text-lg">&times;</button>
+      </div>
+
+      <form id="formEdit" class="space-y-3 text-xs">
+        <input type="hidden" id="edit_id" />
+
+        <div>
+          <label class="block font-medium text-slate-600 mb-1">Nama Santri <span class="text-rose-600">*</span></label>
+          <input type="text" id="edit_nama_santri" required class="w-full p-2.5 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-medium text-slate-600 mb-1">Tempat Lahir <span class="text-rose-600">*</span></label>
+            <input type="text" id="edit_tempat_lahir" required class="w-full p-2.5 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div>
+            <label class="block font-medium text-slate-600 mb-1">Tanggal Lahir <span class="text-rose-600">*</span></label>
+            <input type="date" id="edit_tanggal_lahir" required class="w-full p-2.5 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500 bg-white" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div>
+            <label class="block font-medium text-slate-600 mb-1">Nama Ayah <span class="text-rose-600">*</span></label>
+            <input type="text" id="edit_nama_ayah" required class="w-full p-2.5 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div>
+            <label class="block font-medium text-slate-600 mb-1">Pendidikan Ayah <span class="text-rose-600">*</span></label>
+            <select id="edit_pendidikan_ayah" required class="w-full p-2.5 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500 bg-white">
+              <option value="">-- Pilih --</option>
+              <option value="SD/MI">SD/MI</option>
+              <option value="SMP/MTs">SMP/MTs</option>
+              <option value="SMA/SMK/MA">SMA/SMK/MA</option>
+              <option value="Diploma (D1-D3)">Diploma (D1-D3)</option>
+              <option value="Sarjana (S1/D4)">Sarjana (S1/D4)</option>
+              <option value="Magister (S2)">Magister (S2)</option>
+              <option value="Doktor (S3)">Doktor (S3)</option>
+              <option value="Tidak Sekolah">Tidak Sekolah</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-medium text-slate-600 mb-1">Pekerjaan Ayah <span class="text-rose-600">*</span></label>
+            <input type="text" id="edit_pekerjaan_ayah" required class="w-full p-2.5 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div>
+            <label class="block font-medium text-slate-600 mb-1">Nama Ibu <span class="text-rose-600">*</span></label>
+            <input type="text" id="edit_nama_ibu" required class="w-full p-2.5 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div>
+            <label class="block font-medium text-slate-600 mb-1">Pendidikan Ibu <span class="text-rose-600">*</span></label>
+            <select id="edit_pendidikan_ibu" required class="w-full p-2.5 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500 bg-white">
+              <option value="">-- Pilih --</option>
+              <option value="SD/MI">SD/MI</option>
+              <option value="SMP/MTs">SMP/MTs</option>
+              <option value="SMA/SMK/MA">SMA/SMK/MA</option>
+              <option value="Diploma (D1-D3)">Diploma (D1-D3)</option>
+              <option value="Sarjana (S1/D4)">Sarjana (S1/D4)</option>
+              <option value="Magister (S2)">Magister (S2)</option>
+              <option value="Doktor (S3)">Doktor (S3)</option>
+              <option value="Tidak Sekolah">Tidak Sekolah</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-medium text-slate-600 mb-1">Pekerjaan Ibu <span class="text-rose-600">*</span></label>
+            <input type="text" id="edit_pekerjaan_ibu" required class="w-full p-2.5 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-medium text-slate-600 mb-1">Alamat Rumah <span class="text-rose-600">*</span></label>
+          <textarea id="edit_alamat_rumah" rows="2" required class="w-full p-2.5 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-medium text-slate-600 mb-1">No. HP (WhatsApp) <span class="text-rose-600">*</span></label>
+            <input type="text" id="edit_no_hp_wa" required class="w-full p-2.5 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div>
+            <label class="block font-medium text-slate-600 mb-1">Status Pendaftaran</label>
+            <select id="edit_status_pendaftaran" class="w-full p-2.5 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500 bg-white">
+              <option value="Menunggu Verifikasi">Menunggu Verifikasi</option>
+              <option value="Diterima">Diterima</option>
+              <option value="Cadangan">Cadangan</option>
+              <option value="Ditolak">Ditolak</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-3 border-t">
+          <button type="button" onclick="tutupModalEdit()" class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg font-medium">Batal</button>
+          <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-medium transition-all shadow">Simpan Perubahan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = "https://dzgshmfgklbtpgglcbnh.supabase.co";
+    const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImR6Z3NobWZna2xidHBnZ2xjYm5oIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODYxNDUwMTQsImV4cCI6MjEwMTcyMTAxNH0.BBqqL82VDj7G-unamkgGTNoiR3Eg_xGntDM4EofWhyA";
+    const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    let listPendaftar = [];
+    let listFiltered = [];
+    let currentPage = 1;
+    let pageSize = 10;
+
+    function formatNoHp(no) {
+      if (!no) return "";
+      let cleaned = String(no).replace(/\D/g, "");
+      if (cleaned.startsWith("0")) {
+        cleaned = "62" + cleaned.substring(1);
+      }
+      return cleaned;
+    }
+
+    function formatTanggalIndonesia(dateStr) {
+      if (!dateStr) return "-";
+      const parts = String(dateStr).split("-");
+      if (parts.length !== 3) return dateStr;
+      const bulan = [
+        "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+        "Juli", "Agustus", "September", "Oktober", "November", "Desember"
+      ];
+      const year = parseInt(parts[0], 10);
+      const monthIndex = parseInt(parts[1], 10) - 1;
+      const day = parseInt(parts[2], 10);
+      return `${day} ${bulan[monthIndex] || parts[1]} ${year}`;
+    }
+
+    function escapeHtml(value) {
+      const div = document.createElement("div");
+      div.textContent = value == null ? "" : String(value);
+      return div.innerHTML;
+    }
+
+    function getStatusBadge(status) {
+      const st = status || "Menunggu Verifikasi";
+      if (st === "Diterima") {
+        return `<span class="inline-block bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full text-[11px] font-bold">${escapeHtml(st)}</span>`;
+      }
+      if (st === "Ditolak") {
+        return `<span class="inline-block bg-rose-100 text-rose-700 px-2 py-0.5 rounded-full text-[11px] font-bold">${escapeHtml(st)}</span>`;
+      }
+      if (st === "Cadangan") {
+        return `<span class="inline-block bg-sky-100 text-sky-800 px-2 py-0.5 rounded-full text-[11px] font-bold">${escapeHtml(st)}</span>`;
+      }
+      return `<span class="inline-block bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full text-[11px] font-bold">${escapeHtml(st)}</span>`;
+    }
+
+    async function loadDataPendaftaran() {
+      try {
+        const { data, error } = await db
+          .from("pendaftaran_santri")
+          .select("*")
+          .order("created_at", { ascending: false });
+
+        if (error) throw error;
+        listPendaftar = data || [];
+        updateKPI(listPendaftar);
+        prosesTampilanData();
+      } catch (err) {
+        alert("Gagal memuat data pendaftaran: " + (err.message || err));
+      }
+    }
+
+    function updateKPI(data) {
+      const total = data.length;
+      const menunggu = data.filter(d => (d.status_pendaftaran || "Menunggu Verifikasi") === "Menunggu Verifikasi").length;
+      const diterima = data.filter(d => d.status_pendaftaran === "Diterima").length;
+      const lainnya = data.filter(d => d.status_pendaftaran === "Ditolak" || d.status_pendaftaran === "Cadangan").length;
+
+      document.getElementById("kpiTotalPendaftar").innerText = total;
+      document.getElementById("kpiMenunggu").innerText = menunggu;
+      document.getElementById("kpiDiterima").innerText = diterima;
+      document.getElementById("kpiLainnya").innerText = lainnya;
+    }
+
+    function prosesTampilanData() {
+      const statusFilter = document.getElementById("filterStatus").value;
+      const sortOption = document.getElementById("sortData").value;
+      const keyword = document.getElementById("searchPendaftar").value.toLowerCase().trim();
+
+      listFiltered = listPendaftar.filter(item => {
+        const st = item.status_pendaftaran || "Menunggu Verifikasi";
+        const matchStatus = !statusFilter || st === statusFilter;
+        const matchKeyword = !keyword ||
+          (item.nama_santri && item.nama_santri.toLowerCase().includes(keyword)) ||
+          (item.nama_ayah && item.nama_ayah.toLowerCase().includes(keyword)) ||
+          (item.nama_ibu && item.nama_ibu.toLowerCase().includes(keyword)) ||
+          (item.alamat_rumah && item.alamat_rumah.toLowerCase().includes(keyword)) ||
+          (item.no_hp_wa && String(item.no_hp_wa).includes(keyword));
+
+        return matchStatus && matchKeyword;
+      });
+
+      listFiltered.sort((a, b) => {
+        if (sortOption === "nama_asc") {
+          return (a.nama_santri || "").localeCompare(b.nama_santri || "");
+        }
+        if (sortOption === "nama_desc") {
+          return (b.nama_santri || "").localeCompare(a.nama_santri || "");
+        }
+        return 0;
+      });
+
+      currentPage = 1;
+      renderPaginatedView();
+    }
+
+    function renderPaginatedView() {
+      const total = listFiltered.length;
+      const totalPages = Math.ceil(total / pageSize) || 1;
+      if (currentPage > totalPages) currentPage = totalPages;
+
+      const startIndex = (currentPage - 1) * pageSize;
+      const endIndex = Math.min(startIndex + pageSize, total);
+      const pageData = listFiltered.slice(startIndex, endIndex);
+
+      document.getElementById("badgeFiltered").innerText = `${total} Data`;
+      document.getElementById("infoTotalData").innerText = `Menampilkan ${total} dari ${listPendaftar.length} Pendaftar`;
+      document.getElementById("pageInfo").innerText = total === 0
+        ? "Menampilkan 0 dari 0 data"
+        : `Menampilkan ${startIndex + 1} - ${endIndex} dari ${total} data`;
+
+      renderCards(pageData, startIndex);
+      renderTable(pageData, startIndex);
+
+      document.getElementById("btnPrevPage").disabled = (currentPage <= 1);
+      document.getElementById("btnNextPage").disabled = (currentPage >= totalPages);
+
+      const numbersContainer = document.getElementById("paginationNumbers");
+      numbersContainer.innerHTML = "";
+      for (let i = 1; i <= totalPages; i++) {
+        if (i === 1 || i === totalPages || (i >= currentPage - 1 && i <= currentPage + 1)) {
+          const isActive = (i === currentPage);
+          numbersContainer.innerHTML += `
+            <button onclick="goToPage(${i})" class="w-8 h-8 rounded-lg text-xs font-semibold ${isActive ? 'bg-emerald-600 text-white' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'}">
+              ${i}
+            </button>
+          `;
+        } else if (i === currentPage - 2 || i === currentPage + 2) {
+          numbersContainer.innerHTML += `<span class="px-1 text-slate-400 self-center">...</span>`;
+        }
+      }
+    }
+
+    function renderCards(data, startIndex) {
+      const container = document.getElementById("mobileCardContainer");
+      container.innerHTML = "";
+
+      if (data.length === 0) {
+        container.innerHTML = `<div class="p-6 text-center text-slate-400 bg-white rounded-xl border border-slate-100 text-xs">Tidak ada data pendaftaran yang cocok.</div>`;
+        return;
+      }
+
+      data.forEach((item, index) => {
+        const waLink = item.no_hp_wa ? `https://wa.me/${encodeURIComponent(item.no_hp_wa)}` : null;
+        container.innerHTML += `
+          <div class="bg-white rounded-xl p-3.5 shadow-sm border border-slate-100 space-y-2.5 text-xs">
+            <div class="flex items-start justify-between gap-2 border-b border-slate-100 pb-2">
+              <div>
+                <span class="text-slate-400 font-bold text-[11px]">#${startIndex + index + 1}</span>
+                <h3 class="font-bold text-slate-800 text-sm">${escapeHtml(item.nama_santri)}</h3>
+                <p class="text-[11px] text-slate-500">${escapeHtml(item.tempat_lahir)}, ${escapeHtml(formatTanggalIndonesia(item.tanggal_lahir))}</p>
+              </div>
+              ${getStatusBadge(item.status_pendaftaran)}
+            </div>
+
+            <div class="grid grid-cols-1 gap-1 text-[11px] text-slate-600">
+              <div><b>Ayah:</b> ${escapeHtml(item.nama_ayah)} (${escapeHtml(item.pendidikan_ayah)} - ${escapeHtml(item.pekerjaan_ayah)})</div>
+              <div><b>Ibu:</b> ${escapeHtml(item.nama_ibu)} (${escapeHtml(item.pendidikan_ibu)} - ${escapeHtml(item.pekerjaan_ibu)})</div>
+              <div><b>Alamat:</b> ${escapeHtml(item.alamat_rumah)}</div>
+              <div><b>No. WA:</b> ${escapeHtml(item.no_hp_wa || "-")}</div>
+            </div>
+
+            <div class="flex flex-wrap justify-end gap-1.5 pt-1 border-t border-slate-100">
+              ${waLink ? `<a href="${waLink}" target="_blank" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 px-2.5 py-1 rounded-lg text-xs font-semibold">💬 WA</a>` : ""}
+              <button onclick="bukaModalEdit(${item.id_pendaftaran})" class="bg-amber-100 hover:bg-amber-200 text-amber-800 px-2.5 py-1 rounded-lg text-xs font-semibold">Edit</button>
+              <button onclick="hapusPendaftaran(${item.id_pendaftaran}, '${escapeHtml(item.nama_santri).replace(/'/g, "\'")}')" class="bg-rose-100 hover:bg-rose-200 text-rose-700 px-2.5 py-1 rounded-lg text-xs font-semibold">Hapus</button>
+            </div>
+          </div>
+        `;
+      });
+    }
+
+    function renderTable(data, startIndex) {
+      const tbody = document.getElementById("tabelPendaftarBody");
+      tbody.innerHTML = "";
+
+      if (data.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-slate-400">Tidak ada data pendaftaran yang cocok.</td></tr>`;
+        return;
+      }
+
+      data.forEach((item, index) => {
+        const waLink = item.no_hp_wa ? `https://wa.me/${encodeURIComponent(item.no_hp_wa)}` : null;
+        tbody.innerHTML += `
+          <tr class="hover:bg-slate-50 transition-all align-top">
+            <td class="p-3 text-center text-slate-400 font-semibold">${startIndex + index + 1}</td>
+            <td class="p-3">
+              <div class="font-bold text-slate-800 text-sm">${escapeHtml(item.nama_santri)}</div>
+              <div class="text-[11px] text-slate-500">${escapeHtml(item.tempat_lahir)}, ${escapeHtml(formatTanggalIndonesia(item.tanggal_lahir))}</div>
+            </td>
+            <td class="p-3">
+              <div class="font-semibold text-slate-700">${escapeHtml(item.nama_ayah)}</div>
+              <div class="text-[11px] text-slate-500">${escapeHtml(item.pendidikan_ayah)} • ${escapeHtml(item.pekerjaan_ayah)}</div>
+            </td>
+            <td class="p-3">
+              <div class="font-semibold text-slate-700">${escapeHtml(item.nama_ibu)}</div>
+              <div class="text-[11px] text-slate-500">${escapeHtml(item.pendidikan_ibu)} • ${escapeHtml(item.pekerjaan_ibu)}</div>
+            </td>
+            <td class="p-3">
+              <div class="text-slate-700">${escapeHtml(item.alamat_rumah)}</div>
+              <div class="text-[11px] text-emerald-700 font-semibold mt-0.5">${escapeHtml(item.no_hp_wa || "-")}</div>
+            </td>
+            <td class="p-3">${getStatusBadge(item.status_pendaftaran)}</td>
+            <td class="p-3 text-center whitespace-nowrap space-x-1">
+              ${waLink ? `<a href="${waLink}" target="_blank" class="bg-emerald-100 hover:bg-emerald-200 text-emerald-800 px-2.5 py-1 rounded text-xs font-semibold inline-block">💬 WA</a>` : ""}
+              <button onclick="bukaModalEdit(${item.id_pendaftaran})" class="bg-amber-100 hover:bg-amber-200 text-amber-800 px-2.5 py-1 rounded text-xs font-semibold">Edit</button>
+              <button onclick="hapusPendaftaran(${item.id_pendaftaran}, '${escapeHtml(item.nama_santri).replace(/'/g, "\'")}')" class="bg-rose-100 hover:bg-rose-200 text-rose-700 px-2.5 py-1 rounded text-xs font-semibold">Hapus</button>
+            </td>
+          </tr>
+        `;
+      });
+    }
+
+    function prevPage() {
+      if (currentPage > 1) {
+        currentPage--;
+        renderPaginatedView();
+      }
+    }
+
+    function nextPage() {
+      const totalPages = Math.ceil(listFiltered.length / pageSize);
+      if (currentPage < totalPages) {
+        currentPage++;
+        renderPaginatedView();
+      }
+    }
+
+    function goToPage(page) {
+      currentPage = page;
+      renderPaginatedView();
+    }
+
+    function changePageSize() {
+      pageSize = parseInt(document.getElementById("itemsPerPage").value, 10);
+      currentPage = 1;
+      renderPaginatedView();
+    }
+
+    document.getElementById("formTambahPendaftaran").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("btnTambahPendaftaran");
+      btn.disabled = true;
+      btn.innerText = "Menyimpan...";
+
+      const payload = {
+        nama_santri: document.getElementById("add_nama_santri").value.trim(),
+        tempat_lahir: document.getElementById("add_tempat_lahir").value.trim(),
+        tanggal_lahir: document.getElementById("add_tanggal_lahir").value,
+        nama_ayah: document.getElementById("add_nama_ayah").value.trim(),
+        pendidikan_ayah: document.getElementById("add_pendidikan_ayah").value,
+        pekerjaan_ayah: document.getElementById("add_pekerjaan_ayah").value.trim(),
+        nama_ibu: document.getElementById("add_nama_ibu").value.trim(),
+        pendidikan_ibu: document.getElementById("add_pendidikan_ibu").value,
+        pekerjaan_ibu: document.getElementById("add_pekerjaan_ibu").value.trim(),
+        alamat_rumah: document.getElementById("add_alamat_rumah").value.trim(),
+        no_hp_wa: formatNoHp(document.getElementById("add_no_hp_wa").value.trim()),
+        status_pendaftaran: document.getElementById("add_status_pendaftaran").value
+      };
+
+      try {
+        const { error } = await db.from("pendaftaran_santri").insert([payload]);
+        if (error) throw error;
+
+        alert("Data pendaftaran berhasil ditambahkan!");
+        document.getElementById("formTambahPendaftaran").reset();
+        loadDataPendaftaran();
+      } catch (err) {
+        alert("Gagal menambah data: " + (err.message || err));
+      } finally {
+        btn.disabled = false;
+        btn.innerText = "Simpan Pendaftaran";
+      }
+    });
+
+    function bukaModalEdit(id) {
+      const item = listPendaftar.find(d => d.id_pendaftaran === id);
+      if (!item) return;
+
+      document.getElementById("edit_id").value = item.id_pendaftaran;
+      document.getElementById("edit_nama_santri").value = item.nama_santri || "";
+      document.getElementById("edit_tempat_lahir").value = item.tempat_lahir || "";
+      document.getElementById("edit_tanggal_lahir").value = item.tanggal_lahir || "";
+      document.getElementById("edit_nama_ayah").value = item.nama_ayah || "";
+      document.getElementById("edit_pendidikan_ayah").value = item.pendidikan_ayah || "";
+      document.getElementById("edit_pekerjaan_ayah").value = item.pekerjaan_ayah || "";
+      document.getElementById("edit_nama_ibu").value = item.nama_ibu || "";
+      document.getElementById("edit_pendidikan_ibu").value = item.pendidikan_ibu || "";
+      document.getElementById("edit_pekerjaan_ibu").value = item.pekerjaan_ibu || "";
+      document.getElementById("edit_alamat_rumah").value = item.alamat_rumah || "";
+      document.getElementById("edit_no_hp_wa").value = item.no_hp_wa || "";
+      document.getElementById("edit_status_pendaftaran").value = item.status_pendaftaran || "Menunggu Verifikasi";
+
+      const modal = document.getElementById("modalEdit");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function tutupModalEdit() {
+      const modal = document.getElementById("modalEdit");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
+
+    document.getElementById("formEdit").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const id = document.getElementById("edit_id").value;
+
+      const updatedData = {
+        nama_santri: document.getElementById("edit_nama_santri").value.trim(),
+        tempat_lahir: document.getElementById("edit_tempat_lahir").value.trim(),
+        tanggal_lahir: document.getElementById("edit_tanggal_lahir").value,
+        nama_ayah: document.getElementById("edit_nama_ayah").value.trim(),
+        pendidikan_ayah: document.getElementById("edit_pendidikan_ayah").value,
+        pekerjaan_ayah: document.getElementById("edit_pekerjaan_ayah").value.trim(),
+        nama_ibu: document.getElementById("edit_nama_ibu").value.trim(),
+        pendidikan_ibu: document.getElementById("edit_pendidikan_ibu").value,
+        pekerjaan_ibu: document.getElementById("edit_pekerjaan_ibu").value.trim(),
+        alamat_rumah: document.getElementById("edit_alamat_rumah").value.trim(),
+        no_hp_wa: formatNoHp(document.getElementById("edit_no_hp_wa").value.trim()),
+        status_pendaftaran: document.getElementById("edit_status_pendaftaran").value
+      };
+
+      try {
+        const { error } = await db
+          .from("pendaftaran_santri")
+          .update(updatedData)
+          .eq("id_pendaftaran", id);
+
+        if (error) throw error;
+
+        alert("Data pendaftaran berhasil diperbarui!");
+        tutupModalEdit();
+        loadDataPendaftaran();
+      } catch (err) {
+        alert("Gagal memperbarui data: " + (err.message || err));
+      }
+    });
+
+    async function hapusPendaftaran(id, nama) {
+      if (!confirm(`Apakah Anda yakin ingin menghapus data pendaftaran "${nama}"?`)) return;
+
+      try {
+        const { error } = await db
+          .from("pendaftaran_santri")
+          .delete()
+          .eq("id_pendaftaran", id);
+
+        if (error) throw error;
+
+        alert("Data pendaftaran berhasil dihapus.");
+        loadDataPendaftaran();
+      } catch (err) {
+        alert("Gagal menghapus data: " + (err.message || err));
+      }
+    }
+
+    loadDataPendaftaran();
+  </script>
+</body>
+</html>
